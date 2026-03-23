@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拟南芥基因必需性预测系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; }
+        .content { padding: 40px; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab {
+            padding: 10px 20px;
+            background: #f0f0f0;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .tab.active { background: #667eea; color: white; }
+        .input-area { display: none; }
+        .input-area.active { display: block; }
+        textarea {
+            width: 100%;
+            min-height: 200px;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+        textarea:focus { outline: none; border-color: #667eea; }
+        .file-upload {
+            border: 3px dashed #ccc;
+            border-radius: 10px;
+            padding: 40px;
+            text-align: center;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .file-upload:hover { border-color: #667eea; background: #f8f9ff; }
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 16px;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: transform 0.2s;
+            margin-top: 20px;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .loading { display: none; text-align: center; margin: 20px 0; }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .results { margin-top: 30px; display: none; }
+        .result-card {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-left: 5px solid #667eea;
+        }
+        .result-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .gene-id { font-weight: bold; color: #333; font-size: 1.1em; }
+        .badge {
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+        }
+        .badge-essential { background: #ffe5e5; color: #d63031; }
+        .badge-non { background: #e5f5e5; color: #00b894; }
+        .prob-bar {
+            background: #e0e0e0;
+            height: 20px;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        .prob-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.5s;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 10px;
+            color: white;
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 15px; }
+        .stat-box { background: white; padding: 15px; border-radius: 8px; text-align: center; }
+        .stat-label { color: #666; font-size: 0.9em; margin-bottom: 5px; }
+        .stat-value { font-size: 1.2em; font-weight: bold; color: #333; }
+        .example { background: #f0f4ff; padding: 15px; border-radius: 8px; margin-top: 10px; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧬 拟南芥基因必需性预测</h1>
+            <p>基于深度学习的基因必需性预测工具（PCA降维：主特征640维 + 生物特征128维）</p>
+        </div>
+        
+        <div class="content">
+            <div class="input-section">
+                <div class="tabs">
+                    <button class="tab active" onclick="switchTab('text')">📝 粘贴序列</button>
+                    <button class="tab" onclick="switchTab('file')">📁 上传FASTA文件</button>
+                </div>
+                
+                <div id="text-input" class="input-area active">
+                    <textarea id="sequence" placeholder="请输入CDS序列（FASTA格式或纯序列）...&#10;&#10;示例FASTA格式：&#10;>AT1G01010.1&#10;ATGGCGATCGCTTCCGCTCCGCTCCGCTCCGCT..."></textarea>
+                </div>
+                
+                <div id="file-input" class="input-area">
+                    <div class="file-upload" onclick="document.getElementById('file').click()">
+                        <input type="file" id="file" accept=".fasta,.fa,.txt" style="display: none;" onchange="fileSelected(this)">
+                        <p>📎 点击选择或拖拽FASTA文件到此处</p>
+                        <p style="color: #999; font-size: 0.9em; margin-top: 10px;">支持 .fasta, .fa, .txt 格式</p>
+                    </div>
+                    <p id="filename" style="margin-top: 10px; color: #667eea; text-align: center;"></p>
+                </div>
+                
+                <div style="text-align: center;">
+                    <button class="btn" onclick="predict()" id="predict-btn">开始预测</button>
+                </div>
+                
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>正在分析序列，请稍候...</p>
+                </div>
+            </div>
+            
+            <div class="results" id="results">
+                <h2 style="margin-bottom: 20px; color: #333;">📊 预测结果</h2>
+                <div id="results-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            document.querySelectorAll('.input-area').forEach(a => a.classList.remove('active'));
+            if(tab === 'text') {
+                document.getElementById('text-input').classList.add('active');
+            } else {
+                document.getElementById('file-input').classList.add('active');
+            }
+        }
+        
+        function fileSelected(input) {
+            if(input.files && input.files[0]) {
+                document.getElementById('filename').textContent = '已选择: ' + input.files[0].name;
+            }
+        }
+        
+        async function predict() {
+            const btn = document.getElementById('predict-btn');
+            const loading = document.getElementById('loading');
+            const results = document.getElementById('results');
+            
+            const formData = new FormData();
+            const activeTab = document.querySelector('.input-area.active').id;
+            
+            if(activeTab === 'text-input') {
+                const seq = document.getElementById('sequence').value;
+                if(!seq.trim()) { alert('请输入序列'); return; }
+                formData.append('sequence', seq);
+            } else {
+                const file = document.getElementById('file').files[0];
+                if(!file) { alert('请选择文件'); return; }
+                formData.append('file', file);
+            }
+            
+            btn.disabled = true;
+            loading.style.display = 'block';
+            results.style.display = 'none';
+            
+            try {
+                const response = await fetch('/predict', { method: 'POST', body: formData });
+                const data = await response.json();
+                
+                if(data.error) {
+                    alert('错误: ' + data.error);
+                    return;
+                }
+                displayResults(data);
+            } catch(error) {
+                alert('请求失败: ' + error);
+            } finally {
+                btn.disabled = false;
+                loading.style.display = 'none';
+            }
+        }
+        
+        function displayResults(data) {
+            const container = document.getElementById('results-container');
+            container.innerHTML = '';
+            
+            data.results.forEach(result => {
+                const isEssential = result.is_essential;
+                const prob = result.probability;
+                const probPercent = (prob * 100).toFixed(2);
+                
+                const card = document.createElement('div');
+                card.className = 'result-card';
+                card.innerHTML = `
+                    <div class="result-header">
+                        <span class="gene-id">${result.id}</span>
+                        <span class="badge ${isEssential ? 'badge-essential' : 'badge-non'}">
+                            ${isEssential ? '必需基因' : '非必需基因'}
+                        </span>
+                    </div>
+                    <div class="prob-bar">
+                        <div class="prob-fill" style="width: ${probPercent}%">${probPercent}%</div>
+                    </div>
+                    <div class="stats">
+                        <div class="stat-box">
+                            <div class="stat-label">必需性概率</div>
+                            <div class="stat-value">${probPercent}%</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">序列长度</div>
+                            <div class="stat-value">${result.length} bp</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">置信度</div>
+                            <div class="stat-value">${result.confidence}</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-label">特征维度</div>
+                            <div class="stat-value">${result.details.total_dim}维</div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+            
+            document.getElementById('results').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
